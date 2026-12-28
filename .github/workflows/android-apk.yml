@@ -70,7 +70,11 @@ jobs:
       - name: Sync Capacitor
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: npx cap sync android
-
+        
+      - name: Extract launcher icon ZIP
+        run: |
+          unzip -oq PD-Game-Launcher-Icon-Resources.zip -d .
+          
       - name: Apply PD Game icon
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
