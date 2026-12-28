@@ -15,6 +15,32 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Extract project ZIP
+        run: |
+          if [ -f "PD-Games-All-in-One-APK-Source.zip" ]; then
+            mkdir -p source
+            unzip -oq "PD-Games-All-in-One-APK-Source.zip" -d source
+          fi
+
+      - name: Locate project folder
+        id: locate
+        run: |
+          PROJECT=$(find . -name package.json \
+            -not -path "*/node_modules/*" \
+            -not -path "*/.git/*" \
+            | head -n 1)
+
+          if [ -z "$PROJECT" ]; then
+            echo "ERROR: package.json not found!"
+            echo "Repository files:"
+            find . -maxdepth 4 -type f | head -200
+            exit 1
+          fi
+
+          DIR=$(dirname "$PROJECT")
+          echo "project_dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "Project found: $DIR"
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -27,27 +53,40 @@ jobs:
           java-version: 21
 
       - name: Install dependencies
+        working-directory: ${{ steps.locate.outputs.project_dir }}
         run: npm install
 
       - name: Build web app
+        working-directory: ${{ steps.locate.outputs.project_dir }}
         run: npm run build
 
       - name: Add Android platform
-        run: npx cap add android
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
 
       - name: Sync Capacitor
+        working-directory: ${{ steps.locate.outputs.project_dir }}
         run: npx cap sync android
 
-      - name: Apply PD Game launcher icon
+      - name: Apply PD Game icon
+        working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
-          cp -R android-icon-res/. android/app/src/main/res/
+          if [ -d android-icon-res ]; then
+            cp -R android-icon-res/. android/app/src/main/res/
+          else
+            echo "ERROR: android-icon-res folder not found!"
+            exit 1
+          fi
 
       - name: Build APK
-        working-directory: android
+        working-directory: ${{ steps.locate.outputs.project_dir }}/android
         run: ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: PD-Games-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.locate.outputs.project_dir }}/android/app/build/outputs/apk/debug/app-debug.apk
