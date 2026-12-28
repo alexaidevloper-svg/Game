@@ -17,14 +17,10 @@ jobs:
 
       - name: Check ZIP files
         run: |
-          test -f "PD-Games-All-in-One-APK-Source.zip" || {
-            echo "Project ZIP not found!"
-            exit 1
-          }
-          test -f "PD-Game-Launcher-Icon-Resources.zip" || {
-            echo "Launcher icon ZIP not found!"
-            exit 1
-          }
+          set -e
+          test -f "PD-Games-All-in-One-APK-Source.zip"
+          test -f "PD-Game-Launcher-Icon-Resources.zip"
+          echo "Both ZIP files found!"
 
       - name: Extract project ZIP
         run: |
@@ -39,6 +35,7 @@ jobs:
 
           if [ -z "$PROJECT" ]; then
             echo "ERROR: package.json not found!"
+            find source -maxdepth 4 -type f | head -200
             exit 1
           fi
 
@@ -76,53 +73,77 @@ jobs:
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: npx cap sync android
 
-      - name: Extract and apply PD Game icon
+      - name: Extract PD Game launcher icon ZIP
+        run: |
+          set -e
+
+          mkdir -p "$RUNNER_TEMP/pd-game-icons"
+
+          unzip -o "$GITHUB_WORKSPACE/PD-Game-Launcher-Icon-Resources.zip" \
+            -d "$RUNNER_TEMP/pd-game-icons"
+
+          echo "Extracted icon files:"
+          find "$RUNNER_TEMP/pd-game-icons" -type f
+
+          test -f "$RUNNER_TEMP/pd-game-icons/android-icon-res/mipmap-mdpi/ic_launcher.png"
+          test -f "$RUNNER_TEMP/pd-game-icons/android-icon-res/mipmap-xxxhdpi/ic_launcher.png"
+
+          echo "Icon ZIP extraction successful!"
+
+      - name: Apply PD Game launcher icon
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
-          unzip -oq "$GITHUB_WORKSPACE/PD-Game-Launcher-Icon-Resources.zip" -d .
+          set -e
 
-          test -d android-icon-res || {
-            echo "ERROR: android-icon-res folder missing in icon ZIP!"
-            exit 1
-          }
+          ICON_DIR="$RUNNER_TEMP/pd-game-icons/android-icon-res"
+          RES_DIR="android/app/src/main/res"
 
-          mkdir -p android/app/src/main/res
-          cp -R android-icon-res/. android/app/src/main/res/
+          mkdir -p "$RES_DIR"
 
-          echo "Checking launcher icon files:"
-          ls -la android/app/src/main/res/mipmap-*
+          cp -R "$ICON_DIR/." "$RES_DIR/"
 
-      - name: Set launcher icon in Android Manifest
+          echo "Launcher icons copied successfully!"
+          test -f "$RES_DIR/mipmap-mdpi/ic_launcher.png"
+          test -f "$RES_DIR/mipmap-hdpi/ic_launcher.png"
+          test -f "$RES_DIR/mipmap-xhdpi/ic_launcher.png"
+          test -f "$RES_DIR/mipmap-xxhdpi/ic_launcher.png"
+          test -f "$RES_DIR/mipmap-xxxhdpi/ic_launcher.png"
+
+      - name: Set PD Game icon in Android Manifest
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
 
           path = "android/app/src/main/AndroidManifest.xml"
-          android_ns = "http://schemas.android.com/apk/res/android"
+          ns = "http://schemas.android.com/apk/res/android"
 
-          ET.register_namespace("android", android_ns)
+          ET.register_namespace("android", ns)
 
           tree = ET.parse(path)
           root = tree.getroot()
 
           app = root.find("application")
-          if app is None:
-              raise SystemExit("ERROR: application tag not found!")
 
-          app.set("{" + android_ns + "}icon", "@mipmap/ic_launcher")
-          app.set("{" + android_ns + "}roundIcon", "@mipmap/ic_launcher_round")
+          if app is None:
+              raise SystemExit("Application tag not found!")
+
+          app.set("{" + ns + "}icon", "@mipmap/ic_launcher")
+          app.set("{" + ns + "}roundIcon", "@mipmap/ic_launcher_round")
 
           tree.write(path, encoding="utf-8", xml_declaration=True)
 
-          print("PD Game launcher icon configured successfully!")
+          print("PD Game icon configured in Manifest!")
           PY
 
-      - name: Verify launcher icon configuration
+      - name: Verify launcher icon
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
+          set -e
           grep -n "icon=" android/app/src/main/AndroidManifest.xml
           test -f android/app/src/main/res/mipmap-mdpi/ic_launcher.png
+          test -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          echo "All launcher icon checks passed!"
 
       - name: Build APK
         working-directory: ${{ steps.locate.outputs.project_dir }}/android
