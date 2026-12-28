@@ -1,63 +1,54 @@
 
-name: Build PD Games Android APK
+name: Build PD Games APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-
-permissions:
-  contents: read
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
-
-      - name: Extract project ZIP
-        run: |
-          unzip -q Pdgame-GitHub-Actions-APK-Ready-v2.zip -d source
-          test -f source/Pdgame-main/package.json
+          java-version: 21
 
       - name: Install dependencies
-        working-directory: source/Pdgame-main
         run: npm install
 
       - name: Build web app
-        working-directory: source/Pdgame-main
         run: npm run build
 
-      - name: Create Android project
-        working-directory: source/Pdgame-main
+      - name: Add Android platform
         run: npx cap add android
 
-      - name: Sync Android
-        working-directory: source/Pdgame-main
+      - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Build APK
-        working-directory: source/Pdgame-main/android
+      - name: Apply PD Game launcher icon
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          cp -R android-icon-res/. android/app/src/main/res/
+
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: PD-Games-APK
-          path: source/Pdgame-main/android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          path: android/app/build/outputs/apk/debug/app-debug.apk
