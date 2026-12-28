@@ -15,25 +15,31 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check ZIP files
+        run: |
+          test -f "PD-Games-All-in-One-APK-Source.zip" || {
+            echo "Project ZIP not found!"
+            exit 1
+          }
+          test -f "PD-Game-Launcher-Icon-Resources.zip" || {
+            echo "Launcher icon ZIP not found!"
+            exit 1
+          }
+
       - name: Extract project ZIP
         run: |
-          if [ -f "PD-Games-All-in-One-APK-Source.zip" ]; then
-            mkdir -p source
-            unzip -oq "PD-Games-All-in-One-APK-Source.zip" -d source
-          fi
+          mkdir -p source
+          unzip -oq "PD-Games-All-in-One-APK-Source.zip" -d source
 
       - name: Locate project folder
         id: locate
         run: |
-          PROJECT=$(find . -name package.json \
-            -not -path "*/node_modules/*" \
-            -not -path "*/.git/*" \
-            | head -n 1)
+          PROJECT=$(find source -name package.json \
+            -not -path "*/node_modules/*" | head -n 1)
 
           if [ -z "$PROJECT" ]; then
-            echo "ERROR: package.json not found!"
-            echo "Repository files:"
-            find . -maxdepth 4 -type f | head -200
+            echo "ERROR: package.json not found in project ZIP!"
+            find source -maxdepth 4 -type f | head -200
             exit 1
           fi
 
@@ -70,24 +76,26 @@ jobs:
       - name: Sync Capacitor
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: npx cap sync android
-        
+
       - name: Extract launcher icon ZIP
+        working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
-          unzip -oq PD-Game-Launcher-Icon-Resources.zip -d .
-      
-      - name: Apply PD Game icon
-        run: |
-          cp -R android-icon-res/. android/app/src/main/res/
-          
+          unzip -oq "$GITHUB_WORKSPACE/PD-Game-Launcher-Icon-Resources.zip" -d .
+
       - name: Apply PD Game icon
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
-          if [ -d android-icon-res ]; then
-            cp -R android-icon-res/. android/app/src/main/res/
-          else
-            echo "ERROR: android-icon-res folder not found!"
+          test -d android/app/src/main/res || {
+            echo "Android resources folder not found!"
             exit 1
-          fi
+          }
+
+          test -d android-icon-res || {
+            echo "Icon resources folder not found!"
+            exit 1
+          }
+
+          cp -R android-icon-res/. android/app/src/main/res/
 
       - name: Build APK
         working-directory: ${{ steps.locate.outputs.project_dir }}/android
@@ -98,3 +106,4 @@ jobs:
         with:
           name: PD-Games-APK
           path: ${{ steps.locate.outputs.project_dir }}/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
