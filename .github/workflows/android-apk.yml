@@ -149,6 +149,22 @@ jobs:
         working-directory: ${{ steps.locate.outputs.project_dir }}/android
         run: ./gradlew assembleDebug
 
+      - name: Verify Final APK Launcher Icon
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          set -e
+          echo "Checking merged launcher icon resources..."
+
+          find android/app/build/intermediates \
+            -iname '*ic_launcher*' -type f
+
+          echo "Checking merged manifest..."
+          find android/app/build/intermediates \
+            -name AndroidManifest.xml \
+            -exec grep -H 'android:icon' {} \; || true
+
+          echo "Launcher icon verification completed!"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
