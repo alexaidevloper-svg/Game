@@ -109,6 +109,19 @@ jobs:
           test -f "$RES_DIR/mipmap-xxhdpi/ic_launcher.png"
           test -f "$RES_DIR/mipmap-xxxhdpi/ic_launcher.png"
 
+      - name: Remove Conflicting Old Launcher Icon
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          set -e
+
+          rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
+
+          echo "Old conflicting foreground icon removed!"
+
+          test -f android/app/src/main/res/drawable/ic_launcher_foreground.png
+
+          echo "Original PD Game foreground PNG verified!"
+
       - name: Set PD Game icon in Android Manifest
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
