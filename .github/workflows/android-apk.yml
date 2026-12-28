@@ -148,6 +148,31 @@ jobs:
       - name: Build APK
         working-directory: ${{ steps.locate.outputs.project_dir }}/android
         run: ./gradlew assembleDebug
+        
+      - name: Inspect Actual Launcher Icon
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          python3 - <<'PY'
+          from PIL import Image
+          import os
+
+          files = [
+              "android/app/build/intermediates/packaged_res/debug/packageDebugResources/mipmap-xxxhdpi-v4/ic_launcher.png",
+              "android/app/build/intermediates/packaged_res/debug/packageDebugResources/mipmap-xxxhdpi-v4/ic_launcher_round.png",
+              "android/app/build/intermediates/packaged_res/debug/packageDebugResources/drawable/ic_launcher_foreground.png"
+          ]
+
+          for f in files:
+              print("\nChecking:", f)
+              if os.path.exists(f):
+                  img = Image.open(f).convert("RGBA")
+                  print("Size:", img.size)
+                  print("Center pixel:", img.getpixel((img.width//2, img.height//2)))
+                  img.thumbnail((256, 256))
+                  img.save("/tmp/" + os.path.basename(f))
+              else:
+                  print("NOT FOUND")
+          PY
 
       - name: Verify Final APK Launcher Icon
         working-directory: ${{ steps.locate.outputs.project_dir }}
