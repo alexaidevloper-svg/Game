@@ -190,6 +190,18 @@ jobs:
 
           echo "Launcher icon verification completed!"
 
+      - name: Check Adaptive Icon XML
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          echo "===== ADAPTIVE ICON ====="
+          cat android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+
+          echo "===== ROUND ICON ====="
+          cat android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+
+          echo "===== BACKGROUND RESOURCE ====="
+          cat android/app/src/main/res/values/ic_launcher_background.xml
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
