@@ -161,7 +161,12 @@ jobs:
       - name: Build APK
         working-directory: ${{ steps.locate.outputs.project_dir }}/android
         run: ./gradlew assembleDebug
-        
+
+      - name: Generate SHA Fingerprints
+        working-directory: android
+        run: |
+          ./gradlew signingReport
+      
       - name: Check Adaptive Icon XML
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
