@@ -76,17 +76,15 @@ jobs:
       - name: Extract PD Game launcher icon ZIP
         run: |
           set -e
-
           mkdir -p "$RUNNER_TEMP/pd-game-icons"
 
           unzip -o "$GITHUB_WORKSPACE/PD-Game-Launcher-Icon-Resources.zip" \
             -d "$RUNNER_TEMP/pd-game-icons"
 
-          echo "Extracted icon files:"
-          find "$RUNNER_TEMP/pd-game-icons" -type f
+          ICON_DIR="$RUNNER_TEMP/pd-game-icons/android-icon-res"
 
-          test -f "$RUNNER_TEMP/pd-game-icons/android-icon-res/mipmap-mdpi/ic_launcher.png"
-          test -f "$RUNNER_TEMP/pd-game-icons/android-icon-res/mipmap-xxxhdpi/ic_launcher.png"
+          test -f "$ICON_DIR/mipmap-mdpi/ic_launcher.png"
+          test -f "$ICON_DIR/mipmap-xxxhdpi/ic_launcher.png"
 
           echo "Icon ZIP extraction successful!"
 
@@ -99,27 +97,24 @@ jobs:
           RES_DIR="android/app/src/main/res"
 
           mkdir -p "$RES_DIR"
-
           cp -R "$ICON_DIR/." "$RES_DIR/"
 
-          echo "Launcher icons copied successfully!"
           test -f "$RES_DIR/mipmap-mdpi/ic_launcher.png"
           test -f "$RES_DIR/mipmap-hdpi/ic_launcher.png"
           test -f "$RES_DIR/mipmap-xhdpi/ic_launcher.png"
           test -f "$RES_DIR/mipmap-xxhdpi/ic_launcher.png"
           test -f "$RES_DIR/mipmap-xxxhdpi/ic_launcher.png"
+          test -f "$RES_DIR/drawable/ic_launcher_foreground.png"
+
+          echo "Launcher icons copied successfully!"
 
       - name: Remove Conflicting Old Launcher Icon
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
           set -e
-
           rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
 
-          echo "Old conflicting foreground icon removed!"
-
           test -f android/app/src/main/res/drawable/ic_launcher_foreground.png
-
           echo "Original PD Game foreground PNG verified!"
 
       - name: Set PD Game icon in Android Manifest
@@ -132,10 +127,8 @@ jobs:
           ns = "http://schemas.android.com/apk/res/android"
 
           ET.register_namespace("android", ns)
-
           tree = ET.parse(path)
           root = tree.getroot()
-
           app = root.find("application")
 
           if app is None:
@@ -145,7 +138,6 @@ jobs:
           app.set("{" + ns + "}roundIcon", "@mipmap/ic_launcher_round")
 
           tree.write(path, encoding="utf-8", xml_declaration=True)
-
           print("PD Game icon configured in Manifest!")
           PY
 
@@ -154,8 +146,10 @@ jobs:
         run: |
           set -e
           grep -n "icon=" android/app/src/main/AndroidManifest.xml
+
           test -f android/app/src/main/res/mipmap-mdpi/ic_launcher.png
           test -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+
           echo "All launcher icon checks passed!"
 
       - name: Build APK
@@ -163,10 +157,10 @@ jobs:
         run: ./gradlew assembleDebug
 
       - name: Generate SHA Fingerprints
-        working-directory: android
+        working-directory: ${{ steps.locate.outputs.project_dir }}/android
         run: |
           ./gradlew signingReport
-      
+
       - name: Check Adaptive Icon XML
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -183,8 +177,8 @@ jobs:
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
           set -e
-          echo "Checking merged launcher icon resources..."
 
+          echo "Checking merged launcher icon resources..."
           find android/app/build/intermediates \
             -iname '*ic_launcher*' -type f
 
@@ -194,18 +188,6 @@ jobs:
             -exec grep -H 'android:icon' {} \; || true
 
           echo "Launcher icon verification completed!"
-
-      - name: Check Adaptive Icon XML
-        working-directory: ${{ steps.locate.outputs.project_dir }}
-        run: |
-          echo "===== ADAPTIVE ICON ====="
-          cat android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
-
-          echo "===== ROUND ICON ====="
-          cat android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
-
-          echo "===== BACKGROUND RESOURCE ====="
-          cat android/app/src/main/res/values/ic_launcher_background.xml
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
