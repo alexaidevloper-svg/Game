@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "932453079727",
+    "project_id": "peaceful-faculty-h5fd2",
+    "storage_bucket": "peaceful-faculty-h5fd2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:932453079727:android:8e96c8c55fc7c4a71e925a",
+        "android_client_info": {
+          "package_name": "com.pdgame.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "932453079727-ufk438almbe1fs6qm9g2e1ma3tehd31d.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.pdgame.app",
+            "certificate_hash": "84e04c2bc26968b0bc496c77f7804fa17e7cbbf3"
+          }
+        },
+        {
+          "client_id": "932453079727-oqqj7i291bh1rbbur5nmskas29c3sn4h.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBedgh1E5hRGcOtOyvctfjJipQ5W6I8BhM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "932453079727-oqqj7i291bh1rbbur5nmskas29c3sn4h.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
