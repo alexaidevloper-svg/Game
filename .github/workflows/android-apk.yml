@@ -7,31 +7,58 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: Build PD Games Android APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      # 1. Checkout
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Check ZIP files
+      # 2. Verify source and icon ZIP files
+      - name: Check ZIP Files
         run: |
           set -e
+
+          echo "Checking source ZIP..."
           test -f "PD-Games-All-in-One-APK-Source.zip"
+
+          echo "Checking icon ZIP..."
           test -f "PD-Game-Launcher-Icon-Resources.zip"
-          echo "Both ZIP files found!"
 
-      - name: Extract project ZIP
+          echo "Validating source ZIP..."
+          unzip -t "PD-Games-All-in-One-APK-Source.zip"
+
+          echo "Validating icon ZIP..."
+          unzip -t "PD-Game-Launcher-Icon-Resources.zip"
+
+          echo "Both ZIP files are valid!"
+
+      # 3. Extract source
+      - name: Extract Project ZIP
         run: |
+          set -e
           mkdir -p source
-          unzip -oq "PD-Games-All-in-One-APK-Source.zip" -d source
 
-      - name: Locate project folder
+          unzip -oq \
+            "PD-Games-All-in-One-APK-Source.zip" \
+            -d source
+
+      # 4. Locate package.json
+      - name: Locate Project Folder
         id: locate
         run: |
-          PROJECT=$(find source -name package.json \
-            -not -path "*/node_modules/*" | head -n 1)
+          set -e
+
+          PROJECT=$(find source \
+            -name package.json \
+            -not -path "*/node_modules/*" \
+            | head -n 1)
 
           if [ -z "$PROJECT" ]; then
             echo "ERROR: package.json not found!"
@@ -40,50 +67,97 @@ jobs:
           fi
 
           DIR=$(dirname "$PROJECT")
+
           echo "project_dir=$DIR" >> "$GITHUB_OUTPUT"
           echo "Project found: $DIR"
 
+      # 5. Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: source/**/package-lock.json
 
+      # 6. Java
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      - name: Install dependencies
-        working-directory: ${{ steps.locate.outputs.project_dir }}
-        run: npm install
+      # 7. Android SDK
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Build web app
-        working-directory: ${{ steps.locate.outputs.project_dir }}
-        run: npm run build
-
-      - name: Add Android platform
+      # 8. Install dependencies
+      - name: Install Dependencies
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
-          if [ ! -d android ]; then
-            npx cap add android
-          fi
+          set -e
+          npm install
 
-      - name: Sync Capacitor
-        working-directory: ${{ steps.locate.outputs.project_dir }}
-        run: npx cap sync android
-
-      - name: Configure Firebase Google Sign-In
+      # 9. Verify new Firebase JSON
+      - name: Verify APD Build Firebase Configuration
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
           set -e
 
-          echo "Checking Firebase configuration..."
-
           test -f google-services.json
+
+          python3 - <<'PY'
+          import json
+
+          with open("google-services.json", encoding="utf-8") as f:
+              data = json.load(f)
+
+          project = data["project_info"]["project_id"]
+          package = data["client"][0]["client_info"]["android_client_info"]["package_name"]
+
+          if project != "apd-build":
+              raise SystemExit(f"Wrong Firebase project: {project}")
+
+          if package != "com.pdgame.app":
+              raise SystemExit(f"Wrong Android package: {package}")
+
+          print("Firebase project:", project)
+          print("Android package:", package)
+          print("Firebase JSON verified!")
+          PY
+
+      # 10. Build web application
+      - name: Build Web App
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: npm run build
+
+      # 11. Add Android platform
+      - name: Add Android Platform
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          set -e
+
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+
+      # 12. Copy Firebase JSON before Capacitor sync
+      - name: Configure Android Firebase
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          set -e
 
           mkdir -p android/app
           cp google-services.json android/app/google-services.json
+
+          test -f android/app/google-services.json
+
+          echo "APD Build Firebase JSON copied!"
+
+      # 13. Configure Google provider
+      - name: Configure Google Sign-In
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          set -e
 
           python3 - <<'PY'
           from pathlib import Path
@@ -91,14 +165,14 @@ jobs:
           variables = Path("android/variables.gradle")
 
           if not variables.exists():
-              raise SystemExit("ERROR: android/variables.gradle not found!")
+              raise SystemExit("ERROR: variables.gradle not found!")
 
           content = variables.read_text()
 
           if "rgcfaIncludeGoogle" not in content:
               start = content.find("ext {")
               if start == -1:
-                  raise SystemExit("ERROR: ext block not found in variables.gradle")
+                  raise SystemExit("ERROR: ext block not found!")
 
               opening = content.find("{", start)
               depth = 0
@@ -114,7 +188,7 @@ jobs:
                           break
 
               if closing == -1:
-                  raise SystemExit("ERROR: Could not find ext block ending!")
+                  raise SystemExit("ERROR: ext block ending not found!")
 
               content = (
                   content[:closing]
@@ -124,14 +198,20 @@ jobs:
 
               variables.write_text(content)
 
-          print("Google provider enabled in variables.gradle")
+          print("Google provider configuration checked!")
           PY
 
+      # 14. Capacitor sync
+      - name: Sync Capacitor Android
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          set -e
+          npx cap sync android
           npx cap update android
 
-          echo "Firebase JSON and native plugin configuration ready!"
           test -f android/app/google-services.json
 
+      # 15. Configure Google Services Gradle plugin
       - name: Configure Google Services Gradle Plugin
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -145,7 +225,7 @@ jobs:
           app = Path("android/app/build.gradle")
 
           if not root.exists() or not app.exists():
-              raise SystemExit("ERROR: Android Gradle files not found!")
+              raise SystemExit("Android Gradle files not found!")
 
           root_text = root.read_text()
 
@@ -153,12 +233,13 @@ jobs:
               match = re.search(r'\bdependencies\s*\{', root_text)
 
               if not match:
-                  raise SystemExit("ERROR: Root Gradle dependencies block not found!")
+                  raise SystemExit("Root dependencies block not found!")
 
               pos = match.end()
+
               root_text = (
                   root_text[:pos]
-                  + "\n        classpath 'com.google.gms:google-services:4.6.0'\n"
+                  + "\n        classpath 'com.google.gms:google-services:4.4.4'\n"
                   + root_text[pos:]
               )
 
@@ -167,24 +248,25 @@ jobs:
           app_text = app.read_text()
 
           if "com.google.gms.google-services" not in app_text:
-              app_text += "\n\napply plugin: 'com.google.gms.google-services'\n"
+              app_text += (
+                  "\n\napply plugin: 'com.google.gms.google-services'\n"
+              )
               app.write_text(app_text)
 
           print("Google Services Gradle plugin configured!")
           PY
 
-          echo "Checking Firebase files..."
           test -f android/app/google-services.json
-          grep -n "google-services" android/build.gradle
-          grep -n "google-services" android/app/build.gradle
 
-      - name: Extract PD Game launcher icon ZIP
+      # 16. Extract launcher icons
+      - name: Extract PD Games Launcher Icons
         run: |
           set -e
 
           mkdir -p "$RUNNER_TEMP/pd-game-icons"
 
-          unzip -o "$GITHUB_WORKSPACE/PD-Game-Launcher-Icon-Resources.zip" \
+          unzip -oq \
+            "$GITHUB_WORKSPACE/PD-Game-Launcher-Icon-Resources.zip" \
             -d "$RUNNER_TEMP/pd-game-icons"
 
           ICON_DIR="$RUNNER_TEMP/pd-game-icons/android-icon-res"
@@ -192,9 +274,10 @@ jobs:
           test -f "$ICON_DIR/mipmap-mdpi/ic_launcher.png"
           test -f "$ICON_DIR/mipmap-xxxhdpi/ic_launcher.png"
 
-          echo "Icon ZIP extraction successful!"
+          echo "Launcher icon ZIP verified!"
 
-      - name: Apply PD Game launcher icon
+      # 17. Apply icons
+      - name: Apply PD Games Launcher Icons
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
           set -e
@@ -212,22 +295,26 @@ jobs:
           test -f "$RES_DIR/mipmap-xxxhdpi/ic_launcher.png"
           test -f "$RES_DIR/drawable/ic_launcher_foreground.png"
 
-          echo "PD Game launcher icons copied successfully!"
+          echo "PD Games icons applied!"
 
-      - name: Remove Conflicting Old Launcher Icon
+      # 18. Remove conflicting icon
+      - name: Remove Conflicting Old Icon
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
           set -e
 
-          rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
+          rm -f \
+            android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
 
-          test -f android/app/src/main/res/drawable/ic_launcher_foreground.png
+          test -f \
+            android/app/src/main/res/drawable/ic_launcher_foreground.png
 
-          echo "PD Game foreground PNG verified!"
-
-      - name: Set PD Game icon in Android Manifest
+      # 19. Manifest icon
+      - name: Configure Android Manifest Icon
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
+          set -e
+
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
 
@@ -248,10 +335,11 @@ jobs:
 
           tree.write(path, encoding="utf-8", xml_declaration=True)
 
-          print("PD Game icon configured in Manifest!")
+          print("PD Games manifest icon configured!")
           PY
 
-      - name: Verify Firebase and Launcher Configuration
+      # 20. Final configuration checks
+      - name: Verify Firebase and Launcher
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
           set -e
@@ -260,19 +348,21 @@ jobs:
           test -f android/app/src/main/res/mipmap-mdpi/ic_launcher.png
           test -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
 
-          echo "Firebase configuration verified!"
-          echo "Launcher icon configuration verified!"
+          echo "Firebase and launcher configuration verified!"
 
-          grep -n "icon=" android/app/src/main/AndroidManifest.xml
-
-      - name: Build APK
+      # 21. Build APK
+      - name: Build Debug APK
         working-directory: ${{ steps.locate.outputs.project_dir }}/android
-        run: ./gradlew assembleDebug
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
 
+      # 22. Generate signing fingerprints
       - name: Generate SHA Fingerprints
         working-directory: ${{ steps.locate.outputs.project_dir }}/android
         run: ./gradlew signingReport
 
+      # 23. Verify APK
       - name: Verify Final APK
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -285,13 +375,11 @@ jobs:
           echo "APK successfully generated!"
           ls -lh "$APK"
 
-          echo "Checking merged launcher resources..."
-          find android/app/build/intermediates \
-            -iname '*ic_launcher*' -type f
-
-      - name: Upload APK
+      # 24. Upload APK
+      - name: Upload PD Games APK
         uses: actions/upload-artifact@v4
         with:
           name: PD-Games-APK
           path: ${{ steps.locate.outputs.project_dir }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 30
