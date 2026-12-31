@@ -20,15 +20,12 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 2. Verify source and icon ZIP files
+      # 2. Verify ZIP files
       - name: Check ZIP Files
         run: |
           set -e
 
-          echo "Checking source ZIP..."
           test -f "PD-Games-All-in-One-APK-Source.zip"
-
-          echo "Checking icon ZIP..."
           test -f "PD-Game-Launcher-Icon-Resources.zip"
 
           echo "Validating source ZIP..."
@@ -71,13 +68,11 @@ jobs:
           echo "project_dir=$DIR" >> "$GITHUB_OUTPUT"
           echo "Project found: $DIR"
 
-      # 5. Node.js
+      # 5. Node.js - FIXED (npm cache disabled)
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: source/**/package-lock.json
 
       # 6. Java
       - name: Setup Java
@@ -97,7 +92,7 @@ jobs:
           set -e
           npm install
 
-      # 9. Verify new Firebase JSON
+      # 9. Verify Firebase JSON
       - name: Verify APD Build Firebase Configuration
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -140,7 +135,7 @@ jobs:
             npx cap add android
           fi
 
-      # 12. Copy Firebase JSON before Capacitor sync
+      # 12. Configure Firebase
       - name: Configure Android Firebase
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -171,6 +166,7 @@ jobs:
 
           if "rgcfaIncludeGoogle" not in content:
               start = content.find("ext {")
+
               if start == -1:
                   raise SystemExit("ERROR: ext block not found!")
 
@@ -206,12 +202,13 @@ jobs:
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
           set -e
+
           npx cap sync android
           npx cap update android
 
           test -f android/app/google-services.json
 
-      # 15. Configure Google Services Gradle plugin
+      # 15. Google Services Gradle plugin
       - name: Configure Google Services Gradle Plugin
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -248,9 +245,7 @@ jobs:
           app_text = app.read_text()
 
           if "com.google.gms.google-services" not in app_text:
-              app_text += (
-                  "\n\napply plugin: 'com.google.gms.google-services'\n"
-              )
+              app_text += "\n\napply plugin: 'com.google.gms.google-services'\n"
               app.write_text(app_text)
 
           print("Google Services Gradle plugin configured!")
@@ -276,7 +271,7 @@ jobs:
 
           echo "Launcher icon ZIP verified!"
 
-      # 17. Apply icons
+      # 17. Apply launcher icons
       - name: Apply PD Games Launcher Icons
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -297,7 +292,7 @@ jobs:
 
           echo "PD Games icons applied!"
 
-      # 18. Remove conflicting icon
+      # 18. Remove conflicting old icon
       - name: Remove Conflicting Old Icon
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -309,7 +304,7 @@ jobs:
           test -f \
             android/app/src/main/res/drawable/ic_launcher_foreground.png
 
-      # 19. Manifest icon
+      # 19. Configure manifest icon
       - name: Configure Android Manifest Icon
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -338,7 +333,7 @@ jobs:
           print("PD Games manifest icon configured!")
           PY
 
-      # 20. Final configuration checks
+      # 20. Verify configuration
       - name: Verify Firebase and Launcher
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -354,13 +349,15 @@ jobs:
       - name: Build Debug APK
         working-directory: ${{ steps.locate.outputs.project_dir }}/android
         run: |
+          set -e
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
       # 22. Generate signing fingerprints
       - name: Generate SHA Fingerprints
         working-directory: ${{ steps.locate.outputs.project_dir }}/android
-        run: ./gradlew signingReport
+        run: |
+          ./gradlew signingReport
 
       # 23. Verify APK
       - name: Verify Final APK
