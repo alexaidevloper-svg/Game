@@ -16,11 +16,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout
+      # 1. Checkout Repository
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 2. Verify ZIP files
+      # 2. Verify ZIP Files
       - name: Check ZIP Files
         run: |
           set -e
@@ -28,15 +28,15 @@ jobs:
           test -f "PD-Games-All-in-One-APK-Source.zip"
           test -f "PD-Game-Launcher-Icon-Resources.zip"
 
-          echo "Validating source ZIP..."
+          echo "Checking source ZIP..."
           unzip -t "PD-Games-All-in-One-APK-Source.zip"
 
-          echo "Validating icon ZIP..."
+          echo "Checking icon ZIP..."
           unzip -t "PD-Game-Launcher-Icon-Resources.zip"
 
           echo "Both ZIP files are valid!"
 
-      # 3. Extract source
+      # 3. Extract Source ZIP
       - name: Extract Project ZIP
         run: |
           set -e
@@ -68,31 +68,47 @@ jobs:
           echo "project_dir=$DIR" >> "$GITHUB_OUTPUT"
           echo "Project found: $DIR"
 
-      # 5. Node.js - FIXED (npm cache disabled)
+      # 5. Setup Node.js (Cache error fixed)
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      # 6. Java
+      # 6. Setup Java
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      # 7. Android SDK
+      # 7. Setup Android SDK (Tools package error fix)
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
-      # 8. Install dependencies
+      # 8. Install Required Android SDK Packages
+      - name: Install Android SDK Components
+        run: |
+          set -e
+
+          yes | sdkmanager --licenses >/dev/null || true
+
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+          echo "Android SDK components installed!"
+
+      # 9. Install Dependencies
       - name: Install Dependencies
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
           set -e
           npm install
 
-      # 9. Verify Firebase JSON
+      # 10. Verify Firebase Configuration
       - name: Verify APD Build Firebase Configuration
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -120,12 +136,12 @@ jobs:
           print("Firebase JSON verified!")
           PY
 
-      # 10. Build web application
+      # 11. Build Web Application
       - name: Build Web App
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: npm run build
 
-      # 11. Add Android platform
+      # 12. Add Android Platform
       - name: Add Android Platform
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -135,7 +151,7 @@ jobs:
             npx cap add android
           fi
 
-      # 12. Configure Firebase
+      # 13. Copy Firebase Configuration
       - name: Configure Android Firebase
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -146,9 +162,9 @@ jobs:
 
           test -f android/app/google-services.json
 
-          echo "APD Build Firebase JSON copied!"
+          echo "Firebase JSON copied!"
 
-      # 13. Configure Google provider
+      # 14. Configure Google Sign-In
       - name: Configure Google Sign-In
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -197,7 +213,7 @@ jobs:
           print("Google provider configuration checked!")
           PY
 
-      # 14. Capacitor sync
+      # 15. Capacitor Sync
       - name: Sync Capacitor Android
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -208,7 +224,7 @@ jobs:
 
           test -f android/app/google-services.json
 
-      # 15. Google Services Gradle plugin
+      # 16. Configure Google Services Gradle Plugin
       - name: Configure Google Services Gradle Plugin
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -251,9 +267,7 @@ jobs:
           print("Google Services Gradle plugin configured!")
           PY
 
-          test -f android/app/google-services.json
-
-      # 16. Extract launcher icons
+      # 17. Extract PD Games Launcher Icons
       - name: Extract PD Games Launcher Icons
         run: |
           set -e
@@ -269,9 +283,9 @@ jobs:
           test -f "$ICON_DIR/mipmap-mdpi/ic_launcher.png"
           test -f "$ICON_DIR/mipmap-xxxhdpi/ic_launcher.png"
 
-          echo "Launcher icon ZIP verified!"
+          echo "Launcher icons verified!"
 
-      # 17. Apply launcher icons
+      # 18. Apply PD Games Launcher Icons
       - name: Apply PD Games Launcher Icons
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -292,7 +306,7 @@ jobs:
 
           echo "PD Games icons applied!"
 
-      # 18. Remove conflicting old icon
+      # 19. Remove Conflicting Old Icon
       - name: Remove Conflicting Old Icon
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -304,7 +318,7 @@ jobs:
           test -f \
             android/app/src/main/res/drawable/ic_launcher_foreground.png
 
-      # 19. Configure manifest icon
+      # 20. Configure Android Manifest Icon
       - name: Configure Android Manifest Icon
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -333,7 +347,7 @@ jobs:
           print("PD Games manifest icon configured!")
           PY
 
-      # 20. Verify configuration
+      # 21. Verify Firebase and Launcher
       - name: Verify Firebase and Launcher
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -343,23 +357,25 @@ jobs:
           test -f android/app/src/main/res/mipmap-mdpi/ic_launcher.png
           test -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
 
-          echo "Firebase and launcher configuration verified!"
+          echo "Firebase and launcher verified!"
 
-      # 21. Build APK
+      # 22. Build Debug APK
       - name: Build Debug APK
         working-directory: ${{ steps.locate.outputs.project_dir }}/android
         run: |
           set -e
+
           chmod +x gradlew
+
           ./gradlew assembleDebug --stacktrace
 
-      # 22. Generate signing fingerprints
+      # 23. Generate SHA Fingerprints
       - name: Generate SHA Fingerprints
         working-directory: ${{ steps.locate.outputs.project_dir }}/android
         run: |
           ./gradlew signingReport
 
-      # 23. Verify APK
+      # 24. Verify APK
       - name: Verify Final APK
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
@@ -372,7 +388,7 @@ jobs:
           echo "APK successfully generated!"
           ls -lh "$APK"
 
-      # 24. Upload APK
+      # 25. Upload APK Artifact
       - name: Upload PD Games APK
         uses: actions/upload-artifact@v4
         with:
